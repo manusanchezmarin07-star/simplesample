@@ -13,11 +13,11 @@ Cada decisión importante se apunta aquí con su fecha, qué se decidió, por qu
 **Decisión:** Windows y Android como plataformas garantizadas; iOS como objetivo opcional.
 **Motivo:** compilar para iOS requiere macOS (se usaría GitHub Actions) y sin cuenta de pago la app caduca a los 7 días en el iPhone.
 
-## D-03. Backend (revisada)
-**Fecha original:** septiembre 2026 · **Revisión:** octubre 2026
-**Decisión original:** Supabase (PostgreSQL, Auth y Storage).
-**Estado actual:** pendiente. Tras el kick-off, el profesor pidió no usar Supabase y construir un backend propio, así que la elección se hará en el Sprint 2 (diseño técnico), priorizando una opción gratuita, segura y mantenible.
-**Sigue en pie:** Firebase descartado por exigir el plan de pago por uso para el almacenamiento en proyectos nuevos.
+## D-03. Backend (cerrada)
+**Fecha original:** septiembre 2026 · **Revisiones:** octubre 2026 (Supabase pasa a pendiente) y noviembre 2026 (Sprint 2, se cierra)
+**Decisión:** Python + FastAPI como framework de la API REST, PostgreSQL como SGBD, desplegado en Railway (plan gratuito).
+**Motivo:** el profesor indicó en el kick-off que no era conveniente usar Supabase sin entender la arquitectura por capas, ya que mezclaba responsabilidades. Construir la API propia obliga a diseñar el modelo relacional, los endpoints y la autenticación de forma explícita, lo que es más didáctico para DAM y demostrable ante el tribunal. Python se elige porque ya se trabaja en el ciclo, lo que reduce la curva de aprendizaje. FastAPI genera documentación OpenAPI automática (Swagger UI), que cubre directamente el entregable CE.h del Sprint 2. Railway ofrece despliegue gratuito sin gestión de servidores.
+**Descartadas:** Supabase (mezcla capas, el profesor lo desaconsejó), Firebase (exige plan de pago para Storage), Node.js + Express (Python ya se conoce del ciclo y FastAPI aporta más valor en la demo).
 
 ## D-04. Audio
 **Fecha:** septiembre 2026
@@ -48,11 +48,28 @@ Cada decisión importante se apunta aquí con su fecha, qué se decidió, por qu
 **Decisión:** logo propio en blanco y negro: una S (Playfair Display Black) que proyecta hacia atrás y a la izquierda una sombra con forma de clave de sol (glifo de FreeSerif). Versión clara para documentos y versión oscura con esquinas redondeadas como icono de la app.
 **Ficheros:** `assets/branding/simplesample_logo.svg|png` y `simplesample_icono.svg|png`.
 
-## D-08. Arquitectura (pendiente)
-**Fecha:** noviembre 2026
-**Estado:** se decide en el Sprint 2. Candidata principal: la arquitectura recomendada por la documentación oficial de Flutter (MVVM con capa de interfaz —vistas y view models— y capa de datos —repositorios y servicios—, más capa de dominio solo si hace falta), comparada con la arquitectura por capas clásica del anteproyecto. El audio encajaría como un servicio de la capa de datos.
+## D-08. Arquitectura (revisada)
+**Fecha original:** noviembre 2026 · **Revisión:** 29 de noviembre de 2026 (Sprint 2), a propuesta del profesor y tras comparar alternativas
+**Decisión:** arquitectura hexagonal pragmática (puertos y adaptadores) en la app Flutter, y arquitectura por capas simple (routers, servicios y repositorios) en la API FastAPI. Son dos proyectos distintos y se documentan con diagramas separados.
+
+Estructura de la app, dentro de `lib/`:
+- `domain/`: modelos, lógica pura (secuenciador, cuantización, recorte automático) y los **puertos**, que son interfaces abstractas con lo que el dominio necesita del exterior (reproducir y grabar audio, guardar y cargar samples y proyectos, autenticación, foro). No importa ningún paquete externo.
+- `audio/`: adaptador que implementa los puertos de audio con flutter_soloud y record.
+- `data/`: adaptadores que implementan los puertos de persistencia: cliente HTTP de la API REST y SQLite local.
+- `presentation/`: pantallas, widgets y providers de Riverpod. Es quien conduce al dominio. Los providers hacen de punto de montaje: deciden qué adaptador concreto se inyecta en cada puerto.
+
+**Regla de dependencias:** todo apunta hacia el dominio. `presentation/`, `audio/` y `data/` pueden importar `domain/`; `domain/` no importa a ninguno de ellos.
+**Motivo:** SimpleSample tiene lógica propia (secuenciador, cuantización, recorte) que depende de un motor de audio externo. Aislar el dominio permite probar esa lógica sin cargar flutter_soloud, sustituir una librería cambiando solo un adaptador y explicar en la defensa por qué cada fichero está donde está. Es además una evolución pequeña de la versión anterior, ya que `audio/` y `data/` ya estaban separados; lo nuevo son las interfaces en el dominio. En la versión anterior se planteaba que el audio encajaría como un servicio de la capa de datos; ahora pasa a ser un adaptador propio.
+**Pragmática significa:** sin capa independiente de casos de uso. La lógica de aplicación vive en servicios del dominio y se crean puertos solo para lo que de verdad es externo. Tampoco hay carpeta core/: lo común vive en domain/ o en el adaptador correspondiente.
+**Coste estimado:** en Sprint 2 solo diseño y diagramas; en Sprint 3 unas pocas horas extra de interfaces y cableado con Riverpod, compensadas por tests más sencillos.
+**Descartadas:** arquitectura por capas simple con MVVM (versión original de esta decisión; funciona, pero no obliga a aislar el dominio) y Clean Architecture estricta con casos de uso para todo (demasiado boilerplate para el tiempo disponible).
 
 ## D-09. Repositorio limpio
 **Fecha:** noviembre 2026
 **Decisión:** fuera del repositorio todo lo que es configuración local de cada equipo (`.idea/`, `*.iml`) y el servidor MCP de Supabase, que ya no se usa. El `.gitignore` pasa a ser el de una app Flutter en lugar del genérico de Dart.
 **Motivo:** el repositorio es público y lo revisa el profesor; solo debe contener lo que hace falta para compilar, documentar y trabajar en el proyecto.
+
+## D-10. Herramienta de diagramas
+**Fecha:** 29 de noviembre de 2026
+**Decisión:** los diagramas de arquitectura (CE.h) se hacen en Excalidraw, en ficheros `.excalidraw` editables guardados en el repositorio, y se exportan a PNG/SVG para la memoria.
+**Motivo:** ya se domina la herramienta y permite iterar sobre una propuesta sin rehacerla desde cero. El ER sigue disponible en mermaid como respaldo.
