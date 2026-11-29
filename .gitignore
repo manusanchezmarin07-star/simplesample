@@ -39,3 +39,8 @@ app.*.map.json
 
 # Variables de entorno y secretos
 .env*
+
+# Obsidian (configuración local)
+docs/.obsidian/workspace*.json
+docs/.obsidian/cache
+docs/.obsidian/plugins/
