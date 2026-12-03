@@ -67,7 +67,20 @@ La URL de la BD (con la contraseña) y la clave del JWT se leen del `.env` con `
 
 `pytest` con `TestClient` sobre la BD real: registro correcto, email repetido (409), email inválido (422), login correcto, login incorrecto (401), la última red del `UNIQUE` y `/salud`. Antes y después de cada prueba se borran los usuarios cuyo email empieza por `pytest-`, así que no queda basura.
 
-## 10. Preguntas tipo tribunal
+## 10. Decisión de diseño: el login recibe JSON y no el formulario OAuth2
+
+**Decisión (3 de diciembre de 2026, confirmada por Manu):** `POST /auth/login` recibe un cuerpo JSON con `email` y `password`, en lugar del formulario `OAuth2PasswordRequestForm` (campos `username` y `password`) que usa el tutorial de FastAPI.
+
+**Motivos:**
+- El cliente es una app Flutter que ya envía JSON al resto de endpoints, como `/auth/registro`. Mantener un solo formato evita código especial solo para el login.
+- El identificador del usuario es el **email**. El formulario OAuth2 obliga a llamarlo `username`, lo que confunde.
+- Evita una dependencia más (`python-multipart`, necesaria para leer formularios), que no se había aprobado.
+
+**Coste:** el botón *Authorize* de Swagger está pensado para el flujo del formulario OAuth2 y no funciona con este login. El endpoint se prueba igual desde `/docs` con *Try it out*. Para proteger endpoints en el futuro, el cliente enviará el token en la cabecera `Authorization: Bearer <token>`.
+
+**Qué se mantiene del tutorial oficial:** PyJWT, pwdlib con Argon2 y el hash de relleno contra ataques de tiempo.
+
+## 11. Preguntas tipo tribunal
 
 1. **¿Por qué el email se comprueba en el servicio si ya hay un UNIQUE?**
    El servicio da un 409 claro en el caso normal; el UNIQUE garantiza la unicidad cuando dos registros llegan a la vez.
