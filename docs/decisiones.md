@@ -119,3 +119,9 @@ Estructura de la app, dentro de `lib/`:
 **Decisión:** en el editor, cada carril permite cortar y mover los clips de su pista. Sigue fuera del alcance la mezcla entre pistas, la automatización y la mezcla avanzada. Prioridad Could: si no cabe en el Sprint 3, pasa al Sprint 4 sin bloquear las funciones Must.
 **Motivo:** un proyecto de una sola pista en el que no se puede cortar ni mover nada no sería útil. El anteproyecto dejaba fuera la «edición multipista en timeline»; el cambio admite la edición dentro de una pista y mantiene fuera lo que de verdad es multipista.
 **Descartadas:** carriles solo para ver y escuchar (propuesta inicial del rediseño D-14) y edición multipista completa con mezcla entre pistas (demasiado coste y fuera de alcance).
+
+## D-16. Librerías de seguridad de la API: PyJWT y pwdlib
+**Fecha:** 3 de diciembre de 2026 · amplía D-12
+**Decisión:** la API usa `PyJWT` para firmar y verificar los tokens JWT y `pwdlib[argon2]` para el hash de contraseñas (Argon2, con sal y lento a propósito).
+**Motivo:** es lo que recomienda la documentación oficial de FastAPI en su tutorial de seguridad con OAuth2 y JWT (https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/). `passlib` ya no se usa. Ambas librerías son gratuitas, en línea con D-05.
+**Descartadas:** `passlib` (ya no es lo que recomienda la documentación de FastAPI) y cifrar las contraseñas (se podrían descifrar con la clave, mientras que un hash no se puede deshacer).
