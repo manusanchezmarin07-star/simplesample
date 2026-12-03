@@ -39,3 +39,8 @@ app.*.map.json
 
 # Variables de entorno y secretos
 .env*
+
+# Configuración local del asistente y del editor (cada equipo tiene la suya, no forma parte del proyecto)
+CLAUDE.md
+.claude/
+.mcp.json
