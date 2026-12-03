@@ -18,7 +18,13 @@ DbDep = Annotated[Session, Depends(get_db)]
     status_code=status.HTTP_201_CREATED,
     summary="Registrar un usuario nuevo",
     description="Crea la cuenta. La contraseña se guarda solo como hash (Argon2).",
-    responses={409: {"model": ErrorOut, "description": "El email ya está registrado."}},
+    responses={
+        409: {
+            "model": ErrorOut,
+            "description": "El email ya está registrado.",
+            "content": {"application/json": {"example": {"detail": "Ese email ya está registrado."}}},
+        }
+    },
 )
 def registro(datos: RegistroIn, db: DbDep):
     try:
@@ -32,7 +38,13 @@ def registro(datos: RegistroIn, db: DbDep):
     response_model=TokenOut,
     summary="Iniciar sesión",
     description="Comprueba las credenciales y devuelve un token JWT que caduca a los 30 minutos.",
-    responses={401: {"model": ErrorOut, "description": "Credenciales incorrectas."}},
+    responses={
+        401: {
+            "model": ErrorOut,
+            "description": "Credenciales incorrectas.",
+            "content": {"application/json": {"example": {"detail": "Email o contraseña incorrectos."}}},
+        }
+    },
 )
 def login(datos: LoginIn, db: DbDep):
     try:

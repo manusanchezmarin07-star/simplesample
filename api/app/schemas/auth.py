@@ -43,4 +43,5 @@ class TokenOut(BaseModel):
 
 
 class ErrorOut(BaseModel):
-    detail: str = Field(examples=["Ese email ya está registrado."])
+    # Sin ejemplo fijo: cada endpoint declara el suyo en `responses` (409 y 401 dicen cosas distintas).
+    detail: str = Field(description="Mensaje de error.")
