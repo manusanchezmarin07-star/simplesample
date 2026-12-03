@@ -55,7 +55,8 @@ def test_registro_email_con_formato_invalido_devuelve_422(client, datos_registro
 
 
 def test_login_correcto_devuelve_jwt(client, datos_registro):
-    client.post("/auth/registro", json=datos_registro)
+    registro = client.post("/auth/registro", json=datos_registro)
+    assert registro.status_code == 201
 
     respuesta = client.post(
         "/auth/login",
@@ -68,11 +69,26 @@ def test_login_correcto_devuelve_jwt(client, datos_registro):
     payload = jwt.decode(
         cuerpo["access_token"], settings.jwt_secret_key, algorithms=[settings.jwt_algorithm]
     )
-    assert "sub" in payload and "exp" in payload
+    # El sub es el id del usuario recién creado.
+    assert payload["sub"] == registro.json()["id"]
+    assert "exp" in payload
+
+
+def test_email_se_normaliza_a_minusculas(client, datos_registro):
+    """Registrar con mayúsculas y entrar con otra capitalización es la misma cuenta."""
+    datos_registro["email"] = datos_registro["email"].upper()
+    assert client.post("/auth/registro", json=datos_registro).status_code == 201
+
+    respuesta = client.post(
+        "/auth/login",
+        json={"email": datos_registro["email"].lower(), "password": datos_registro["password"]},
+    )
+
+    assert respuesta.status_code == 200
 
 
 def test_login_incorrecto_devuelve_401_con_el_mismo_mensaje(client, datos_registro):
-    client.post("/auth/registro", json=datos_registro)
+    assert client.post("/auth/registro", json=datos_registro).status_code == 201
 
     contrasena_mala = client.post(
         "/auth/login", json={"email": datos_registro["email"], "password": "otra-contrasena"}
