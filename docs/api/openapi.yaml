@@ -1,0 +1,614 @@
+# Contrato de la API REST de SimpleSample (diseño previo a la implementación).
+#
+# Se escribe antes que el código (design-first): la app Flutter y la API se
+# programan contra este documento, así que si algo cambia aquí, cambia en los dos
+# lados. En el Sprint 2 están implementados /salud, /auth/registro y /auth/login;
+# el resto se implementa en los sprints 3 y 4 (memoria v2.0, apartado 2.8.5).
+#
+# Convenciones:
+# - Identificadores UUID, igual que en PostgreSQL (bd/schema.sql).
+# - Errores con el formato por defecto de FastAPI: {"detail": "..."}.
+# - 403 = el recurso existe pero no es tuyo; 404 = no existe.
+# - 409 en likes, estrellas, guardados, reportes y seguimientos = ya existía
+#   (lo impide la restricción UNIQUE de la pareja en la base de datos).
+openapi: 3.1.0
+info:
+  title: SimpleSample API
+  version: 0.2.0
+  description: >
+    API del backend propio de SimpleSample (FastAPI + PostgreSQL). Gestiona
+    cuentas, la biblioteca de samples, los proyectos y el foro.
+servers:
+  - url: http://localhost:8000
+    description: Desarrollo local
+tags:
+  - name: Estado
+  - name: Autenticación
+  - name: Samples
+  - name: Proyectos
+  - name: Publicaciones
+  - name: Usuarios
+
+# Por defecto todo pide token; los endpoints públicos lo anulan con security: [].
+security:
+  - bearerAuth: []
+
+paths:
+  /salud:
+    get:
+      tags: [Estado]
+      summary: Comprueba que la API y la base de datos responden
+      security: []
+      responses:
+        "200":
+          description: Todo funciona
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  api: { type: string, example: ok }
+                  base_de_datos: { type: string, example: ok }
+        "503": { $ref: "#/components/responses/NoDisponible" }
+
+  /auth/registro:
+    post:
+      tags: [Autenticación]
+      summary: Crea una cuenta (la contraseña se guarda como hash Argon2)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegistroIn" }
+      responses:
+        "201":
+          description: Cuenta creada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Usuario" }
+        "409": { $ref: "#/components/responses/Conflicto" }
+        "422": { $ref: "#/components/responses/Validacion" }
+
+  /auth/login:
+    post:
+      tags: [Autenticación]
+      summary: Comprueba las credenciales y devuelve un JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginIn" }
+      responses:
+        "200":
+          description: Credenciales correctas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Token" }
+        "401": { $ref: "#/components/responses/NoAutenticado" }
+
+  /auth/logout:
+    post:
+      tags: [Autenticación]
+      summary: Cierra la sesión en el dispositivo
+      description: >
+        El JWT no se guarda en el servidor, así que el cierre real lo hace la app
+        borrando el token del almacenamiento seguro. El endpoint existe para que
+        el contrato sea explícito y para poder añadir una lista de revocación más
+        adelante sin cambiar la app.
+      responses:
+        "204": { description: Sesión cerrada }
+
+  /samples:
+    get:
+      tags: [Samples]
+      summary: Biblioteca de samples del usuario
+      responses:
+        "200":
+          description: Lista de samples propios
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Sample" }
+    post:
+      tags: [Samples]
+      summary: Sube un sample (WAV y datos)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo, nombre]
+              properties:
+                archivo:
+                  type: string
+                  format: binary
+                  description: Archivo WAV. El tamaño máximo se fija en la configuración del servidor al implementar la subida (Sprint 3).
+                nombre: { type: string, maxLength: 100 }
+                es_publico: { type: boolean, default: false }
+      responses:
+        "201":
+          description: Sample subido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sample" }
+        "413":
+          description: El archivo supera el tamaño máximo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/Validacion" }
+
+  /samples/top:
+    get:
+      tags: [Samples]
+      summary: Samples públicos con más estrellas
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Ranking de samples públicos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Sample" }
+
+  /samples/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    delete:
+      tags: [Samples]
+      summary: Borra un sample propio
+      responses:
+        "204": { description: Sample borrado }
+        "403": { $ref: "#/components/responses/Prohibido" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+
+  /proyectos:
+    get:
+      tags: [Proyectos]
+      summary: Proyectos del usuario (sin pistas, para el listado)
+      responses:
+        "200":
+          description: Lista de proyectos propios
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ProyectoResumen" }
+    post:
+      tags: [Proyectos]
+      summary: Crea un proyecto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProyectoIn" }
+      responses:
+        "201":
+          description: Proyecto creado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Proyecto" }
+        "422": { $ref: "#/components/responses/Validacion" }
+
+  /proyectos/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Proyectos]
+      summary: Proyecto completo, con pistas y pasos
+      responses:
+        "200":
+          description: Proyecto completo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Proyecto" }
+        "403": { $ref: "#/components/responses/Prohibido" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+    put:
+      tags: [Proyectos]
+      summary: Guarda los cambios de un proyecto
+      description: >
+        Sustituye el proyecto entero (pistas y pasos incluidos) dentro de una
+        transacción: o se guarda todo o no se guarda nada. Si llegan dos
+        versiones, gana la última modificación (memoria v2.0, apartado 2.8.4).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProyectoIn" }
+      responses:
+        "200":
+          description: Proyecto guardado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Proyecto" }
+        "403": { $ref: "#/components/responses/Prohibido" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+    delete:
+      tags: [Proyectos]
+      summary: Borra un proyecto y sus pistas (ON DELETE CASCADE)
+      responses:
+        "204": { description: Proyecto borrado }
+        "403": { $ref: "#/components/responses/Prohibido" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+
+  /publicaciones:
+    get:
+      tags: [Publicaciones]
+      summary: Feed del inicio, paginado de 20 en 20
+      security: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página del feed, de la más reciente a la más antigua
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Publicacion" }
+    post:
+      tags: [Publicaciones]
+      summary: Publica un sample, un proyecto o solo texto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublicacionIn" }
+      responses:
+        "201":
+          description: Publicación creada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Publicacion" }
+        "422": { $ref: "#/components/responses/Validacion" }
+
+  /publicaciones/mias:
+    get:
+      tags: [Publicaciones]
+      summary: Publicaciones del usuario
+      responses:
+        "200":
+          description: Publicaciones propias
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Publicacion" }
+
+  /publicaciones/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    delete:
+      tags: [Publicaciones]
+      summary: Borra una publicación propia
+      responses:
+        "204": { description: Publicación borrada }
+        "403": { $ref: "#/components/responses/Prohibido" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+
+  /publicaciones/{id}/comentarios:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Publicaciones]
+      summary: Añade un comentario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto]
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        "201":
+          description: Comentario creado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comentario" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+        "422": { $ref: "#/components/responses/Validacion" }
+
+  /publicaciones/{id}/like:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Publicaciones]
+      summary: Da un me gusta
+      responses:
+        "201": { description: Me gusta registrado }
+        "409": { $ref: "#/components/responses/Conflicto" }
+    delete:
+      tags: [Publicaciones]
+      summary: Quita el me gusta
+      responses:
+        "204": { description: Me gusta quitado }
+
+  /publicaciones/{id}/estrella:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Publicaciones]
+      summary: Da una estrella (cuenta para el ranking de samples)
+      responses:
+        "201": { description: Estrella registrada }
+        "409": { $ref: "#/components/responses/Conflicto" }
+    delete:
+      tags: [Publicaciones]
+      summary: Quita la estrella
+      responses:
+        "204": { description: Estrella quitada }
+
+  /publicaciones/{id}/guardado:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Publicaciones]
+      summary: Guarda la publicación
+      responses:
+        "201": { description: Publicación guardada }
+        "409": { $ref: "#/components/responses/Conflicto" }
+    delete:
+      tags: [Publicaciones]
+      summary: La quita de guardados
+      responses:
+        "204": { description: Quitada de guardados }
+
+  /publicaciones/{id}/reporte:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Publicaciones]
+      summary: Reporta contenido (por ejemplo, copyright)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              properties:
+                motivo:
+                  type: string
+                  enum: [copyright, ofensivo, spam, otro]
+                detalle: { type: string, maxLength: 1000 }
+      responses:
+        "201": { description: Reporte registrado; queda pendiente de revisión }
+        "409": { $ref: "#/components/responses/Conflicto" }
+
+  /usuarios/{id}/seguir:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Usuarios]
+      summary: Empieza a seguir a un usuario
+      responses:
+        "201": { description: Ahora lo sigues }
+        "409": { $ref: "#/components/responses/Conflicto" }
+        "422":
+          description: No puedes seguirte a ti mismo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Usuarios]
+      summary: Deja de seguirlo
+      responses:
+        "204": { description: Ya no lo sigues }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token devuelto por /auth/login. Caduca a los 30 minutos.
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+
+  responses:
+    NoAutenticado:
+      description: Credenciales incorrectas o token ausente o caducado
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Prohibido:
+      description: El recurso existe, pero pertenece a otro usuario
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NoEncontrado:
+      description: El recurso no existe
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflicto:
+      description: Ya existe (email repetido, o la pareja usuario-publicación o seguidor-seguido)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Validacion:
+      description: Los datos enviados no cumplen el esquema
+    NoDisponible:
+      description: La base de datos no responde
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string }
+
+    RegistroIn:
+      type: object
+      required: [nombre, email, password]
+      properties:
+        nombre: { type: string, minLength: 1, maxLength: 50 }
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+
+    LoginIn:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, maxLength: 128 }
+
+    Token:
+      type: object
+      required: [access_token, token_type]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, example: bearer }
+
+    Usuario:
+      type: object
+      description: Nunca incluye password_hash.
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        email: { type: string, format: email }
+        es_publico: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    Sample:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        usuario_id: { type: string, format: uuid }
+        nombre: { type: string, maxLength: 100 }
+        duracion_seg: { type: number, exclusiveMinimum: 0 }
+        url_audio:
+          type: string
+          format: uri
+          description: Dirección de descarga del WAV (la BD solo guarda la ruta)
+        es_publico: { type: boolean, default: false }
+        estrellas: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+
+    ProyectoResumen:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string, maxLength: 100 }
+        tipo: { type: string, enum: [proyecto, base_ritmo] }
+        tempo_bpm: { type: integer, minimum: 30, maximum: 300 }
+        compas: { type: string, pattern: "^[0-9]{1,2}/(1|2|4|8|16)$", example: 4/4 }
+        updated_at: { type: string, format: date-time }
+
+    ProyectoIn:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { type: string, minLength: 1, maxLength: 100 }
+        tipo: { type: string, enum: [proyecto, base_ritmo], default: proyecto }
+        tempo_bpm: { type: integer, minimum: 30, maximum: 300, default: 120 }
+        compas: { type: string, pattern: "^[0-9]{1,2}/(1|2|4|8|16)$", default: 4/4 }
+        pistas:
+          type: array
+          items: { $ref: "#/components/schemas/Pista" }
+
+    Proyecto:
+      allOf:
+        - $ref: "#/components/schemas/ProyectoResumen"
+        - type: object
+          properties:
+            created_at: { type: string, format: date-time }
+            pistas:
+              type: array
+              items: { $ref: "#/components/schemas/Pista" }
+
+    Pista:
+      type: object
+      required: [nombre, orden]
+      properties:
+        id: { type: string, format: uuid }
+        sample_id:
+          type: [string, "null"]
+          format: uuid
+          description: null si el dueño borró el sample (ON DELETE SET NULL)
+        nombre: { type: string, maxLength: 50 }
+        orden: { type: integer, minimum: 0 }
+        volumen: { type: number, minimum: 0, maximum: 1, default: 0.8 }
+        reverb: { type: number, minimum: 0, maximum: 1, default: 0 }
+        filtro_corte_hz:
+          type: [integer, "null"]
+          minimum: 20
+          maximum: 20000
+          description: null = sin filtro
+        pasos:
+          type: array
+          maxItems: 64
+          items: { $ref: "#/components/schemas/Paso" }
+
+    Paso:
+      type: object
+      required: [posicion]
+      properties:
+        posicion:
+          type: integer
+          minimum: 0
+          maximum: 63
+          description: 0-based; hasta 4 compases de 16 semicorcheas
+        activo: { type: boolean, default: false }
+        velocidad: { type: number, minimum: 0, maximum: 1, default: 1 }
+
+    PublicacionIn:
+      type: object
+      required: [titulo]
+      description: Como mucho un adjunto (sample_id o proyecto_id), nunca los dos.
+      properties:
+        titulo: { type: string, minLength: 1, maxLength: 100 }
+        descripcion: { type: string }
+        sample_id: { type: [string, "null"], format: uuid }
+        proyecto_id: { type: [string, "null"], format: uuid }
+
+    Publicacion:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        autor:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            nombre: { type: string }
+        titulo: { type: string }
+        descripcion: { type: [string, "null"] }
+        sample_id: { type: [string, "null"], format: uuid }
+        proyecto_id: { type: [string, "null"], format: uuid }
+        me_gusta: { type: integer, minimum: 0 }
+        estrellas: { type: integer, minimum: 0 }
+        comentarios: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+
+    Comentario:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        publicacion_id: { type: string, format: uuid }
+        usuario_id: { type: string, format: uuid }
+        texto: { type: string, maxLength: 1000 }
+        created_at: { type: string, format: date-time }
