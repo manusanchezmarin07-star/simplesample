@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+# El .gitignore de la raíz ignora .env*; aquí se reincluye la plantilla sin secretos.
+!.env.example
